@@ -1,6 +1,7 @@
 import numpy as np
 from physics import damped_oscillator
 from scipy.optimize._numdiff import approx_derivative
+from scipy.optimize import line_search
 
 MAXIT = 1000
 TOL = 1e-15
@@ -17,21 +18,38 @@ def gradient(observations, theta):
 
     return J.T @ residual
 
-def hessian(observations, theta):
+def hessian_gauss_newton(observations, theta):
     """Gauss-Newton approximation"""
     J = approx_derivative(model, theta)
     return J.T @ J
 
-def gd_const(observations, theta_init, maxit=MAXIT, tol=TOL):
+def hessian(observations, theta):
+    """Full hessian"""
+    residual = model(theta) - observations
+    J = approx_derivative(model, theta)
+
+    H = np.zeros((len(theta), len(theta)))
+
+    for i in range(len(residual)):
+        # Hessian of the i-th model output
+        H_i = approx_derivative(
+            lambda t: approx_derivative(model, t)[i],
+            theta
+        )
+
+        H += residual[i] * H_i
+
+    return J.T @ J + H
+
+def gd_const(observations, theta_init):
     
     x = np.array(theta_init, dtype=float)
     y = observations
 
-    for iteration in range(maxit):
+    for iteration in range(MAXIT):
         prev_objective = loss(y, x)
         grad = gradient(y, x)
 
-        # Jacobian diagnostics
         J = approx_derivative(model, x)
         L = np.linalg.eigvalsh(J.T @ J).max()
         ss = 1 / L
@@ -39,7 +57,7 @@ def gd_const(observations, theta_init, maxit=MAXIT, tol=TOL):
         x = x - ss * grad
 
         objective = loss(y, x)
-        if abs((objective - prev_objective) / prev_objective) < tol:
+        if abs((objective - prev_objective) / prev_objective) < TOL:
             break
 
     return x
@@ -90,3 +108,123 @@ def gd_ls(observations, theta_init, ss_init=0.01):
 
     return x
 
+def newton(observations, theta_init):
+
+    x = np.array(theta_init, dtype=float)
+    y = observations
+
+    for i in range(MAXIT):
+        prev_objective = loss(y, x)
+        grad = gradient(y, x)
+        hess = hessian(y, x)
+        p = -np.linalg.solve(hess, grad)
+
+        # print("Iteration:", i)
+        # print("Directional derivative:", grad @ p)
+        # print("x:", x)
+        # print("loss:", prev_objective)
+        # print("gradient:", grad)
+        # print("hessian:\n", hess)
+        # print("eigenvalues:", np.linalg.eigvalsh(hess))
+
+        delta = np.linalg.solve(hess, grad)
+        # print("delta:", delta)
+        x = x - np.linalg.inv(hess) @ grad
+
+        objective = loss(y, x)
+        if abs((objective - prev_objective) / prev_objective) < TOL:
+            break
+
+    return x
+
+def gauss_newton(observations, theta_init):
+    x = np.array(theta_init, dtype=float)
+    y = observations
+
+    for i in range(MAXIT):
+        prev_objective = loss(y, x)
+        grad = gradient(y, x)
+        hess = hessian_gauss_newton(y, x)
+
+        x = x - np.linalg.inv(hess) @ grad
+
+        objective = loss(y, x)
+        if abs((objective - prev_objective) / prev_objective) < TOL:
+            break
+
+    return x
+
+def bfgs(observations, theta_init):
+    x = np.array(theta_init, dtype=float)
+    y = observations
+
+    n = len(x)
+    I = np.eye(n)
+    H = I.copy()
+
+    f = lambda t: loss(y, t)
+    g = lambda t: gradient(y, t)
+
+    grad = g(x)
+    obj = f(x)
+
+    for i in range(MAXIT):
+        prev_objective = loss(y, x)
+
+        p = -H @ grad
+        alpha = line_search(f, g, x, p, gfk=grad, old_fval=obj)[0]
+        if alpha is None:
+            H = I.copy()
+            p = -grad
+            alpha = 1e-4
+
+        x_new = x + alpha * p
+        grad_new = g(x_new)
+        obj_new = f(x_new)
+
+        s = x_new - x
+        yk = grad_new - grad
+        sy = yk @ s
+
+        if sy > 1e-10:
+            if i == 0:
+                H = (sy / (yk @ yk)) * I
+            rho = 1.0 / sy
+            H = (I - rho * np.outer(s, yk)) @ H @ (I - rho * np.outer(yk, s)) \
+                + rho * np.outer(s, s)
+
+        x, grad, obj = x_new, grad_new, obj_new
+        objective = loss(y, x)
+        if abs((objective - prev_objective) / prev_objective) < TOL:
+            break
+
+    return x
+
+def sgd(observations, theta_init):
+
+    x = np.array(theta_init, dtype=float)
+    y = observations
+
+    x_sum = np.zeros_like(x)
+
+    # Calculate constant step size
+    J = approx_derivative(model, x)
+    L = np.linalg.eigvalsh(J.T @ J).max()
+    ss = 1 / L
+
+    for iteration in range(MAXIT):
+
+        # Randomly select an observation
+        i = np.random.randint(len(y))
+
+        # Calculate stochastic gradient
+        grad = gradient(y[i:i+1], x)
+
+        # Update parameters
+        x = x - ss * grad
+
+        # Accumulate iterates
+        x_sum += x
+
+    # Return average iterate
+    return x_sum / MAXIT
