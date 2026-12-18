@@ -44,7 +44,7 @@ def gd_const(observations, theta_init, maxit=MAXIT, tol=TOL):
 
     return x
 
-def gd_ls(observations, theta_init, ss_init=1):
+def gd_ls(observations, theta_init, ss_init=0.01):
 
     alpha = 1e-4
     beta = 0.5
@@ -82,12 +82,6 @@ def gd_ls(observations, theta_init, ss_init=1):
             ss *= beta
             backtracks += 1
 
-            if ss < 1e-12:
-                break
-
-        if ss < 1e-12:
-            break
-
         x = x_new
 
         objective = loss(y, x)
@@ -95,3 +89,4 @@ def gd_ls(observations, theta_init, ss_init=1):
             break
 
     return x
+
