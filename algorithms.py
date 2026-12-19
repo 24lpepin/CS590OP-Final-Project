@@ -3,8 +3,8 @@ from physics import damped_oscillator
 from scipy.optimize._numdiff import approx_derivative
 from scipy.optimize import line_search
 
-MAXIT = 1000
-TOL = 1e-15
+MAXIT = 100
+TOL = 1e-6
 
 def model(theta):
     return damped_oscillator(*theta)
@@ -46,8 +46,11 @@ def gd_const(observations, theta_init):
     x = np.array(theta_init, dtype=float)
     y = observations
 
+    objective_record = []
+
     for iteration in range(MAXIT):
         prev_objective = loss(y, x)
+        objective_record.append(prev_objective)
         grad = gradient(y, x)
 
         J = approx_derivative(model, x)
@@ -60,7 +63,7 @@ def gd_const(observations, theta_init):
         if abs((objective - prev_objective) / prev_objective) < TOL:
             break
 
-    return x
+    return x, objective_record
 
 def gd_ls(observations, theta_init, ss_init=0.01):
 
@@ -69,9 +72,11 @@ def gd_ls(observations, theta_init, ss_init=0.01):
 
     x = np.array(theta_init, dtype=float)
     y = observations
+    objective_record = []
 
     for iteration in range(MAXIT):
         prev_objective = loss(y, x)
+        objective_record.append(prev_objective)
         grad = gradient(y, x)
         grad_norm = np.linalg.norm(grad)
 
@@ -106,43 +111,37 @@ def gd_ls(observations, theta_init, ss_init=0.01):
         if abs((objective - prev_objective) / prev_objective) < TOL:
             break
 
-    return x
+    return x, objective_record
 
 def newton(observations, theta_init):
 
     x = np.array(theta_init, dtype=float)
     y = observations
+    objective_record = []
 
-    for i in range(MAXIT):
+    for i in range(MAXIT//10):
         prev_objective = loss(y, x)
+        objective_record.append(prev_objective)
         grad = gradient(y, x)
         hess = hessian(y, x)
         p = -np.linalg.solve(hess, grad)
 
-        # print("Iteration:", i)
-        # print("Directional derivative:", grad @ p)
-        # print("x:", x)
-        # print("loss:", prev_objective)
-        # print("gradient:", grad)
-        # print("hessian:\n", hess)
-        # print("eigenvalues:", np.linalg.eigvalsh(hess))
-
-        delta = np.linalg.solve(hess, grad)
-        # print("delta:", delta)
         x = x - np.linalg.inv(hess) @ grad
 
         objective = loss(y, x)
         if abs((objective - prev_objective) / prev_objective) < TOL:
             break
 
-    return x
+    return x, objective_record
 
 def gauss_newton(observations, theta_init):
     x = np.array(theta_init, dtype=float)
     y = observations
+    objective_record = []
 
-    for i in range(MAXIT):
+    for i in range(MAXIT//10):
         prev_objective = loss(y, x)
+        objective_record.append(prev_objective)
         grad = gradient(y, x)
         hess = hessian_gauss_newton(y, x)
 
@@ -152,11 +151,12 @@ def gauss_newton(observations, theta_init):
         if abs((objective - prev_objective) / prev_objective) < TOL:
             break
 
-    return x
+    return x, objective_record
 
 def bfgs(observations, theta_init):
     x = np.array(theta_init, dtype=float)
     y = observations
+    objective_record = []
 
     n = len(x)
     I = np.eye(n)
@@ -170,6 +170,7 @@ def bfgs(observations, theta_init):
 
     for i in range(MAXIT):
         prev_objective = loss(y, x)
+        objective_record.append(prev_objective)
 
         p = -H @ grad
         alpha = line_search(f, g, x, p, gfk=grad, old_fval=obj)[0]
@@ -198,13 +199,14 @@ def bfgs(observations, theta_init):
         if abs((objective - prev_objective) / prev_objective) < TOL:
             break
 
-    return x
+    return x, objective_record
 
 def sgd(observations, theta_init):
 
     x = np.array(theta_init, dtype=float)
     y = observations
 
+    objective_record = []
     x_sum = np.zeros_like(x)
 
     # Calculate constant step size
@@ -214,6 +216,7 @@ def sgd(observations, theta_init):
 
     for iteration in range(MAXIT):
 
+        objective_record.append(prev_objective)
         # Randomly select an observation
         i = np.random.randint(len(y))
 
@@ -227,4 +230,4 @@ def sgd(observations, theta_init):
         x_sum += x
 
     # Return average iterate
-    return x_sum / MAXIT
+    return x_sum / MAXIT, objective_record

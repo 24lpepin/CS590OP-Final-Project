@@ -1,6 +1,6 @@
 import numpy as np
 
-def damped_oscillator(gamma, omega_0, x0=1.0, v0=0.0, t_max=20.0, n=1000):
+def damped_oscillator(gamma, omega_0, x0=1.0, v0=0.0, t_max=5.0, n=50):
     """Return (t, x) for x'' + 2*gamma*x' + omega_0**2 * x = 0
     with x(0) = x0 and x'(0) = v0."""
     t = np.linspace(0, t_max, n)
